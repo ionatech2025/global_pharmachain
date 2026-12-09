@@ -112,7 +112,7 @@ export const COMPANY_ROLE_LABELS: Record<CompanyRole, string> = {
   FINANCE: "Finance Staff",
 };
 
-export const LOGIN_METHODS = ["PASSWORD", "OTP"] as const;
+export const LOGIN_METHODS = ["PASSWORD", "OTP", "GOOGLE"] as const;
 export type LoginMethod = (typeof LOGIN_METHODS)[number];
 
 export const LISTING_KINDS = ["RAW_MATERIAL", "FINISHED_PRODUCT"] as const;

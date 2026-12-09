@@ -71,6 +71,7 @@ enum CompanyRole {
 enum LoginMethod {
   PASSWORD
   OTP
+  GOOGLE
 }
 
 enum ListingKind {
