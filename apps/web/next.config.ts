@@ -40,7 +40,15 @@ const nextConfig: NextConfig = {
   async headers() {
     // Applies to every Next-served route; excludes the /api/backend function
     // (it sets its own headers via helmet) to avoid duplicate/conflicting ones.
-    return [{ source: "/((?!api/backend/).*)", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/((?!api/backend/).*)", headers: SECURITY_HEADERS },
+      // Sign in with Google opens a Google popup where the browser has no FedCM, and
+      // same-origin leaves that popup blank. Listed last so it overrides the value above.
+      {
+        source: "/(login|register)",
+        headers: [{ key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }],
+      },
+    ];
   },
 };
 

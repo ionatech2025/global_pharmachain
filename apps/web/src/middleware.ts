@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIES = ["__Secure-authjs.session-token", "authjs.session-token"];
+const GOOGLE_SIGN_IN_PATHS = new Set(["/login", "/register"]);
 
 /** A session cookie is present (Auth.js may split a large one into `.0`, `.1`…). */
 function hasSessionCookie(request: NextRequest): boolean {
@@ -35,14 +36,18 @@ export function middleware(request: NextRequest) {
   }
 
   const nonce = btoa(crypto.randomUUID());
+  // The sources Google documents for its Sign in with Google button, allowed only
+  // on the two pages that show it.
+  const gis = GOOGLE_SIGN_IN_PATHS.has(request.nextUrl.pathname);
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
-    "style-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${gis ? " https://accounts.google.com/gsi/client" : ""}`,
+    `style-src 'self' 'unsafe-inline'${gis ? " https://accounts.google.com/gsi/style" : ""}`,
     // Signed document/logo URLs live on the object-storage host → https:
     "img-src 'self' blob: data: https:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    `connect-src 'self'${gis ? " https://accounts.google.com/gsi/" : ""}`,
+    ...(gis ? ["frame-src https://accounts.google.com/gsi/"] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'self'",
