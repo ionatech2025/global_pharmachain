@@ -75,6 +75,29 @@ existing trust model. Control of the mailbox already grants control of the accou
 through password reset, so a Google identity that is authoritative for the mailbox
 grants no more than that.
 
+**Only accounts whose credentials the mailbox owner set.** Registration does not
+confirm the email address. Anyone can register a company under someone else's Gmail
+address with a password of their own. If Google sign-in joined that account, the real
+owner would be signed in to an account a stranger still holds a password for (account
+pre-hijacking). So Google sign-in also requires `User.emailVerifiedAt`. It records the
+time control of the address was proven by a step that also replaced every earlier
+credential:
+
+* accepting an invitation (the password is set through the emailed link);
+* completing a password reset (it replaces the password and ends every session);
+* registering with Google (the account starts with no password).
+
+A sign-in with an emailed one-time code does not set it, because it leaves any earlier
+password in place. Google sign-in to an account without `emailVerifiedAt` is refused
+with `EMAIL_UNCONFIRMED`, and the page tells the person to reset their password once.
+The reset removes a squatter's password and sessions, and Google works from then on.
+Migration `20261209000000_login_method_google` backfills the column from consumed reset
+tokens and accepted invitations.
+
+Wiping the password on the first Google sign-in was rejected. It would protect the same
+case, but every admin who registered with a password and tried Google once would find
+their password silently gone.
+
 **Registration.** The registration form fills the admin's name and email from the
 token and hides the password field. The company fields stay required. The API takes
 the email from the verified token, not from the form, and creates the admin with no
@@ -96,6 +119,8 @@ which names no account.
   and their `Cross-Origin-Opener-Policy` is `same-origin-allow-popups`, because
   Google's popup opens blank under `same-origin` in browsers without FedCM. Every
   other route keeps its existing policy.
+* Bad: most existing company admins registered with a password and never reset it.
+  Each of them must complete one password reset before Google sign-in works for them.
 * Bad: an admin who registers with Google has no password. Changing the password,
   turning TOTP off and removing a passkey ask for the current password, so that
   admin must first set one through **Forgot password**.
@@ -112,6 +137,10 @@ which names no account.
   expired token, wrong signing key, unverified email, non-authoritative address and
   missing `GOOGLE_CLIENT_ID` are each refused with their own reason.
 * The `googleIsAuthoritative` tests in `@pharmachain/core` hold the authority rule.
-* The `GOOGLE` login method needs migration `20261209000000_login_method_google`.
+* `apps/api/src/modules/auth/google-join.test.ts` holds the account rule: no account
+  or an inactive one is `NO_ACCOUNT`, and an account without `emailVerifiedAt` is
+  `EMAIL_UNCONFIRMED`.
+* The `GOOGLE` login method and `User.emailVerifiedAt` need migration
+  `20261209000000_login_method_google`.
   Apply it before deploying the code that writes it (see
   `docs/runbook-google-sign-in.md`).

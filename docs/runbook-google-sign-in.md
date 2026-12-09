@@ -46,8 +46,9 @@ release with `scripts/deploy-vercel.sh`.
 
 1. Open `/login` in a private window. The **Continue with Google** button shows
    above the password form.
-2. Sign in with a Google account whose address belongs to an existing user. You
-   land on the dashboard, or on the page you came from.
+2. Sign in with a Google account whose address belongs to an existing user who has
+   accepted an invitation or reset their password. You land on the dashboard, or
+   on the page you came from.
 3. As a platform admin, open **Admin › Login activity**. The sign-in is listed
    with the method `GOOGLE`.
 4. Sign in with a Gmail address that has no account. The page says that no
@@ -61,6 +62,14 @@ address, or an address on a Google Workspace domain. Anyone else is told to use
 a password or an email code. A user who has a TOTP code or passkey set up still
 has to give it after Google.
 
+The account must also have proven its address in a way that replaced any earlier
+password: an accepted invitation, a completed password reset, or registration with
+Google. Registration with a password does not count, because registration never
+confirms the address. A company admin who registered with a password is told to
+reset it once with **Forgot password**. After that, Google sign-in works. This stops
+someone who registered under another person's address from keeping a password to
+the account that person then uses.
+
 An admin who registers with Google has no password. To change account security
 settings that ask for the current password, they first set one with **Forgot
 password**.
@@ -73,4 +82,5 @@ password**.
 | Google's popup says the origin is not allowed (`origin_mismatch`) | The site's origin is missing from **Authorized JavaScript origins** |
 | A blank popup window | A `Cross-Origin-Opener-Policy` of `same-origin` on `/login` or `/register`. Those two paths must send `same-origin-allow-popups` (`apps/web/next.config.ts`) |
 | "Google sign-in didn't complete" for everyone | The API's `GOOGLE_CLIENT_ID` differs from the client the button uses, so every token fails the audience check |
+| "Reset your password once before using Google" | The account registered with a password and has never reset it (see "Who can use it") |
 | Google sign-in returns a 500 error | Migration `20261209000000_login_method_google` has not been applied |
