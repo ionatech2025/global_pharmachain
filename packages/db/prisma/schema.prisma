@@ -402,6 +402,10 @@ model User {
   locale                  String?
   timeZone                String?
   lastLoginAt             DateTime?
+  // When control of the address was proven by a step that also replaced every earlier
+  // credential (invitation, password reset, Google sign-up). Google sign-in requires it:
+  // registration never confirms an address (ADR-0009).
+  emailVerifiedAt         DateTime?
   deactivatedAt           DateTime?
   anonymizedAt            DateTime?
   createdAt               DateTime   @default(now())

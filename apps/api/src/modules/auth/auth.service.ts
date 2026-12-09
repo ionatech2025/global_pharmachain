@@ -25,6 +25,7 @@ import { isSealed, openSecret, sealSecret } from "../../lib/secret-box";
 import { generateTotpSecret, matchTotp, otpauthUri, verifyTotp } from "../../lib/totp";
 import { sendEmailTo } from "../shared/mailer";
 import type { FirstFactor } from "./first-factor";
+import { GOOGLE_JOIN_MESSAGES, googleJoinRefusal } from "./google-join";
 import { INVITE_REJECTION_MESSAGES, inviteRejection } from "./invite-tokens";
 import { issueOtp, verifyOtp } from "./otp";
 import { PasskeyService } from "./passkey.service";
@@ -168,7 +169,16 @@ export class AuthService {
         members: {
           create: {
             role: "COMPANY_ADMIN",
-            user: { create: { email, name: input.admin.name, passwordHash, status: "ACTIVE" } },
+            user: {
+              create: {
+                email,
+                name: input.admin.name,
+                passwordHash,
+                status: "ACTIVE",
+                // A Google sign-up proved the address and set no password.
+                emailVerifiedAt: input.googleIdToken ? new Date() : null,
+              },
+            },
           },
         },
       },
@@ -283,10 +293,9 @@ export class AuthService {
       include: { membership: { select: { company: { select: { verificationStatus: true } } } } },
     });
 
-    // Safe to be specific: Google has just proved the caller owns this address, so the
-    // answer tells them only about themselves, never about a stranger's account.
-    if (factor.kind === "google" && user?.status !== "ACTIVE") {
-      throw new ApiException(401, "NO_ACCOUNT", "No account uses this Google address");
+    if (factor.kind === "google") {
+      const refusal = googleJoinRefusal(user);
+      if (refusal) throw new ApiException(401, refusal, GOOGLE_JOIN_MESSAGES[refusal]);
     }
 
     let success = false;
@@ -467,7 +476,7 @@ export class AuthService {
       prisma.user.update({
         where: { id: row.userId },
         // sessionVersion bump invalidates every active session (US-206)
-        data: { passwordHash, sessionVersion: { increment: 1 } },
+        data: { passwordHash, sessionVersion: { increment: 1 }, emailVerifiedAt: new Date() },
       }),
       prisma.passwordResetToken.update({
         where: { id: row.id },
@@ -542,10 +551,16 @@ export class AuthService {
       const user = existing
         ? await tx.user.update({
             where: { id: existing.id },
-            data: { name: args.name, passwordHash, status: "ACTIVE" },
+            data: { name: args.name, passwordHash, status: "ACTIVE", emailVerifiedAt: new Date() },
           })
         : await tx.user.create({
-            data: { email, name: args.name, passwordHash, status: "ACTIVE" },
+            data: {
+              email,
+              name: args.name,
+              passwordHash,
+              status: "ACTIVE",
+              emailVerifiedAt: new Date(),
+            },
           });
       await tx.companyUserRole.create({
         data: { userId: user.id, companyId: invite.companyId, role: invite.role },

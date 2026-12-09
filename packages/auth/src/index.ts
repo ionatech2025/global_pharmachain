@@ -33,6 +33,7 @@ const CLIENT_SAFE_CODES: Record<string, string> = {
   // proved they hold it) or about the token itself, never about anyone else's
   // account.
   NO_ACCOUNT: "google_no_account",
+  EMAIL_UNCONFIRMED: "google_email_unconfirmed",
   GOOGLE_NOT_AUTHORITATIVE: "google_not_authoritative",
   GOOGLE_TOKEN_INVALID: "google_failed",
   GOOGLE_DISABLED: "google_failed",
