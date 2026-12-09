@@ -1,6 +1,6 @@
 /**
- * Which second factor a sign-in must present, decided after the first factor (password or
- * emailed code) succeeded. Pure so the rule is testable and cannot drift between paths.
+ * Which second factor a sign-in must present, decided after the first factor (password,
+ * emailed code or Google ID token) succeeded. Pure so the rule is testable and cannot drift between paths.
  *
  *  - Platform admins who have a passkey must use it. TOTP is not accepted in its place: a
  *    one-time code can be phished, and that is the attack a passkey exists to stop.

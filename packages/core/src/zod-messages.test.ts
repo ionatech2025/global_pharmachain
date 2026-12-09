@@ -31,7 +31,10 @@ describe("form messages are words, not zod internals", () => {
   });
 
   test("a missing field says it is required", () => {
-    const msgs = messages({ ...valid, admin: { name: "Jane Doe", email: "jane@apex-pharma.com" } });
+    const msgs = messages({
+      ...valid,
+      admin: { email: "jane@apex-pharma.com", password: "purple tractor sings" },
+    });
     expect(msgs).toContain("This field is required");
   });
 

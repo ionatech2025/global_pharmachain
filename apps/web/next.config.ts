@@ -12,9 +12,11 @@ const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-DNS-Prefetch-Control", value: "on" },
-  // A cross-origin window this app opens (or that opens it) gets no handle
-  // back into it — closes off tabnabbing and cross-window leaks.
-  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // A cross-origin window that opens this app gets no handle back into it, which
+  // closes off tabnabbing. "allow-popups" because Sign in with Google opens a Google
+  // popup where the browser has no FedCM, and same-origin leaves it blank. It is set on
+  // every page: a client-side move to /login keeps the first page's policy.
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   {
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",

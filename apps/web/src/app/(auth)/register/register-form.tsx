@@ -7,6 +7,7 @@ import {
   COUNTRIES,
   type CompanyType,
   detectUserCountry,
+  googleIsAuthoritative,
   PASSWORD_HINT,
   type RegisterInput,
   registerSchema,
@@ -38,18 +39,22 @@ import {
   SelectValue,
 } from "@pharmachain/ui/components/select";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { decodeGoogleIdToken, GoogleSignInButton } from "@/components/google-sign-in-button";
 import { api } from "@/lib/api/browser";
 import { errorMessage } from "@/lib/api/http";
 
 export function RegisterForm({
   ipCountry,
   queryType = null,
+  googleClientId = null,
 }: {
   ipCountry: string | null;
   queryType?: string | null;
+  googleClientId?: string | null;
 }) {
   const router = useRouter();
   const initialType: CompanyType =
@@ -91,9 +96,45 @@ export function RegisterForm({
     }
   }, [queryType, form]);
 
+  const googleIdToken = form.watch("googleIdToken");
+  const googleEmail = googleIdToken ? form.watch("admin.email") : null;
+
+  function onGoogleCredential(idToken: string) {
+    const claims = decodeGoogleIdToken(idToken);
+    if (!googleIsAuthoritative(claims)) {
+      toast.error(
+        `Google can't confirm that ${claims.email} is yours. Register with a password instead.`,
+      );
+      return;
+    }
+    form.setValue("googleIdToken", idToken);
+    if (!form.getValues("admin.name") && claims.name) {
+      form.setValue("admin.name", claims.name, { shouldValidate: true });
+    }
+    form.setValue("admin.email", claims.email.toLowerCase(), { shouldValidate: true });
+    // undefined, not "": the schema still checks a blank string as a password.
+    form.setValue("admin.password", undefined);
+    form.clearErrors("admin.password");
+  }
+
+  function switchToPassword() {
+    form.setValue("googleIdToken", undefined);
+    form.setValue("admin.password", "");
+  }
+
   async function onSubmit(values: RegisterInput) {
     try {
       await api.post("/auth/register", values);
+      if (values.googleIdToken) {
+        // The token that proved the address also signs the new admin in.
+        const result = await signIn("google", { idToken: values.googleIdToken, redirect: false });
+        if (!result?.error) {
+          toast.success("Company registered. Upload your verification documents next.");
+          router.push("/dashboard");
+          router.refresh();
+          return;
+        }
+      }
       toast.success("Company registered successfully! Redirecting to sign in…");
       router.push(`/login?registered=1&email=${encodeURIComponent(values.admin.email)}`);
     } catch (err) {
@@ -115,6 +156,18 @@ export function RegisterForm({
       <CardContent>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
+            {googleClientId && (
+              <div className="grid gap-2">
+                <GoogleSignInButton
+                  clientId={googleClientId}
+                  text="signup_with"
+                  onCredential={onGoogleCredential}
+                />
+                <p className="text-center text-xs text-muted-foreground">
+                  Google fills in your name and email. You still enter your company&apos;s details.
+                </p>
+              </div>
+            )}
             <FormField
               control={form.control}
               name="company.name"
@@ -253,6 +306,7 @@ export function RegisterForm({
                             type="email"
                             autoComplete="email"
                             placeholder="jane@company.com"
+                            readOnly={Boolean(googleIdToken)}
                             {...field}
                           />
                         </FormControl>
@@ -260,20 +314,41 @@ export function RegisterForm({
                       </FormItem>
                     )}
                   />
-                  <FormField
-                    control={form.control}
-                    name="admin.password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Password</FormLabel>
-                        <FormControl>
-                          <PasswordInput autoComplete="new-password" {...field} />
-                        </FormControl>
-                        <FormDescription>{PASSWORD_HINT}</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  {googleIdToken ? (
+                    <div className="grid content-start gap-2 text-sm">
+                      <p className="text-muted-foreground">
+                        Signing up as{" "}
+                        <span className="font-medium text-foreground">{googleEmail}</span> with
+                        Google. No password needed.
+                      </p>
+                      <button
+                        type="button"
+                        className="justify-self-start text-primary underline"
+                        onClick={switchToPassword}
+                      >
+                        Use a password instead
+                      </button>
+                    </div>
+                  ) : (
+                    <FormField
+                      control={form.control}
+                      name="admin.password"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Password</FormLabel>
+                          <FormControl>
+                            <PasswordInput
+                              autoComplete="new-password"
+                              {...field}
+                              value={field.value ?? ""}
+                            />
+                          </FormControl>
+                          <FormDescription>{PASSWORD_HINT}</FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
                 </div>
               </div>
             </div>

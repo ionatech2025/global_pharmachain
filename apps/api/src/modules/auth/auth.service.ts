@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { AuthenticatedUser } from "@pharmachain/auth";
-import { companyAccessBlocked, type RegisterInput } from "@pharmachain/core";
+import { companyAccessBlocked, type LoginMethod, type RegisterInput } from "@pharmachain/core";
 import { prisma } from "@pharmachain/db";
 import { genericEventEmail, otpEmail, passwordResetEmail, welcomeEmail } from "@pharmachain/email";
 import { notificationProviders, notify, whatsappAvailable } from "@pharmachain/notifications";
@@ -17,12 +17,15 @@ import {
 import { env } from "../../env";
 import { generateOtpCode, hashOtp, hashToken, randomToken } from "../../lib/crypto";
 import { defer } from "../../lib/defer";
+import { verifyGoogleIdToken } from "../../lib/google-id-token";
 import { hashPassword, verifyPassword } from "../../lib/password";
 import { isBlockedPassword } from "../../lib/password-blocklist";
 import { isPwnedPassword, pwnedCheckEnabled } from "../../lib/pwned";
 import { isSealed, openSecret, sealSecret } from "../../lib/secret-box";
 import { generateTotpSecret, matchTotp, otpauthUri, verifyTotp } from "../../lib/totp";
 import { sendEmailTo } from "../shared/mailer";
+import type { FirstFactor } from "./first-factor";
+import { GOOGLE_JOIN_MESSAGES, googleJoinRefusal } from "./google-join";
 import { INVITE_REJECTION_MESSAGES, inviteRejection } from "./invite-tokens";
 import { issueOtp, verifyOtp } from "./otp";
 import { PasskeyService } from "./passkey.service";
@@ -37,10 +40,14 @@ const RESET_TTL_MS = 60 * 60 * 1000; // 60 minutes (US-206)
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 const LOCKOUT_THRESHOLD = 5;
 
+const LOGIN_METHOD = {
+  password: "PASSWORD",
+  otp: "OTP",
+  google: "GOOGLE",
+} as const satisfies Record<FirstFactor["kind"], LoginMethod>;
+
 export interface LoginInput {
-  email: string;
-  password?: string;
-  otp?: string;
+  factor: FirstFactor;
   totpCode?: string;
   /** JSON text of the WebAuthn assertion a browser produced (a passkey sign-in). */
   passkey?: string;
@@ -108,7 +115,29 @@ export class AuthService {
   // ─── Registration (US-101) ─────────────────────────────────────────────────
 
   async register(input: RegisterInput): Promise<{ companyId: string }> {
-    const email = input.admin.email.toLowerCase();
+    let email = input.admin.email.toLowerCase();
+    if (input.googleIdToken) {
+      const google = await verifyGoogleIdToken(input.googleIdToken);
+      if (!google.ok) {
+        if (google.reason === "disabled") {
+          throw new ApiException(404, "GOOGLE_DISABLED", "Google sign-up is not available");
+        }
+        if (google.reason === "not_authoritative") {
+          throw new ApiException(
+            400,
+            "GOOGLE_NOT_AUTHORITATIVE",
+            "Google cannot confirm that this address is yours. Register with a password instead.",
+          );
+        }
+        throw new ApiException(
+          400,
+          "GOOGLE_TOKEN_INVALID",
+          "Your Google sign-in has expired or could not be verified. Continue with Google again.",
+        );
+      }
+      // The verified address, whatever the form said.
+      email = google.email;
+    }
     const [existingUser, existingCompany] = await Promise.all([
       prisma.user.findUnique({ where: { email } }),
       prisma.company.findUnique({
@@ -118,7 +147,12 @@ export class AuthService {
     if (existingUser) throw conflict("An account with this email already exists");
     if (existingCompany) throw conflict("A company with this registration number already exists");
 
-    const passwordHash = await this.hashAcceptedPassword(input.admin.password);
+    let passwordHash: string | null = null;
+    if (!input.googleIdToken) {
+      // registerSchema requires a password whenever there is no Google token.
+      if (input.admin.password === undefined) throw badRequest("Choose a password");
+      passwordHash = await this.hashAcceptedPassword(input.admin.password);
+    }
     // One nested create: atomic like the interactive transaction it replaces,
     // but without its BEGIN/COMMIT round trips or a follow-up read for the new
     // user's id — onboarding is the first thing a new client waits on.
@@ -135,7 +169,16 @@ export class AuthService {
         members: {
           create: {
             role: "COMPANY_ADMIN",
-            user: { create: { email, name: input.admin.name, passwordHash, status: "ACTIVE" } },
+            user: {
+              create: {
+                email,
+                name: input.admin.name,
+                passwordHash,
+                status: "ACTIVE",
+                // A Google sign-up proved the address and set no password.
+                emailVerifiedAt: input.googleIdToken ? new Date() : null,
+              },
+            },
           },
         },
       },
@@ -211,8 +254,30 @@ export class AuthService {
   }
 
   async login(input: LoginInput): Promise<AuthenticatedUser> {
-    const email = input.email.toLowerCase();
-    const method = input.otp ? "OTP" : "PASSWORD";
+    const { factor } = input;
+    // A Google token names its own address, so it is verified before anything is
+    // looked up by address, the lockout included.
+    let email: string;
+    if (factor.kind === "google") {
+      const google = await verifyGoogleIdToken(factor.idToken);
+      if (!google.ok) {
+        if (google.reason === "disabled") {
+          throw new ApiException(404, "GOOGLE_DISABLED", "Google sign-in is not available");
+        }
+        if (google.reason === "not_authoritative") {
+          throw new ApiException(
+            401,
+            "GOOGLE_NOT_AUTHORITATIVE",
+            "Google cannot confirm that this address is yours. Sign in with your password or an email code.",
+          );
+        }
+        throw new ApiException(401, "GOOGLE_TOKEN_INVALID", "Google sign-in could not be verified");
+      }
+      email = google.email;
+    } else {
+      email = factor.email.toLowerCase();
+    }
+    const method = LOGIN_METHOD[factor.kind];
 
     if ((await this.recentFailureCount(email)) >= LOCKOUT_THRESHOLD) {
       // Not recorded as another failure — the lock expires on its own.
@@ -228,12 +293,21 @@ export class AuthService {
       include: { membership: { select: { company: { select: { verificationStatus: true } } } } },
     });
 
+    if (factor.kind === "google") {
+      const refusal = googleJoinRefusal(user);
+      if (refusal) throw new ApiException(401, refusal, GOOGLE_JOIN_MESSAGES[refusal]);
+    }
+
     let success = false;
     if (user && user.status === "ACTIVE") {
-      if (input.password && user.passwordHash) {
-        success = await verifyPassword(input.password, user.passwordHash);
-      } else if (input.otp) {
-        success = await verifyOtp(email, input.otp);
+      if (factor.kind === "password") {
+        success =
+          user.passwordHash !== null && (await verifyPassword(factor.password, user.passwordHash));
+      } else if (factor.kind === "otp") {
+        success = await verifyOtp(email, factor.otp);
+      } else {
+        // The verified Google token is the first factor.
+        success = true;
       }
     }
 
@@ -402,7 +476,12 @@ export class AuthService {
       prisma.user.update({
         where: { id: row.userId },
         // sessionVersion bump invalidates every active session (US-206)
-        data: { passwordHash, sessionVersion: { increment: 1 } },
+        data: {
+          passwordHash,
+          sessionVersion: { increment: 1 },
+          // A password set through a link someone else also saw proves nothing (ADR-0009).
+          emailVerifiedAt: row.linkHandedOut ? null : new Date(),
+        },
       }),
       prisma.passwordResetToken.update({
         where: { id: row.id },
@@ -477,10 +556,21 @@ export class AuthService {
       const user = existing
         ? await tx.user.update({
             where: { id: existing.id },
-            data: { name: args.name, passwordHash, status: "ACTIVE" },
+            data: {
+              name: args.name,
+              passwordHash,
+              status: "ACTIVE",
+              emailVerifiedAt: invite.linkHandedOut ? null : new Date(),
+            },
           })
         : await tx.user.create({
-            data: { email, name: args.name, passwordHash, status: "ACTIVE" },
+            data: {
+              email,
+              name: args.name,
+              passwordHash,
+              status: "ACTIVE",
+              emailVerifiedAt: invite.linkHandedOut ? null : new Date(),
+            },
           });
       await tx.companyUserRole.create({
         data: { userId: user.id, companyId: invite.companyId, role: invite.role },

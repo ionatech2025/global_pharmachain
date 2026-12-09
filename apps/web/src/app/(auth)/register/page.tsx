@@ -13,5 +13,11 @@ export default async function RegisterPage({
   // proxies, in which case the form falls back to the browser's timezone.
   const [hdrs, params] = await Promise.all([headers(), searchParams]);
   const ipCountry = countryFromIsoCode(hdrs.get("x-vercel-ip-country"));
-  return <RegisterForm ipCountry={ipCountry} queryType={params.type ?? null} />;
+  return (
+    <RegisterForm
+      ipCountry={ipCountry}
+      queryType={params.type ?? null}
+      googleClientId={process.env.GOOGLE_CLIENT_ID ?? null}
+    />
+  );
 }

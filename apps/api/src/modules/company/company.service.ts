@@ -306,6 +306,10 @@ export class CompanyService {
     // the person authorised to grant this membership, so passing it on by
     // hand is a legitimate way through, while a link echoed on every success
     // would be a second copy of a joining credential for no reason.
+    if (!emailSent) {
+      // Whoever accepts a handed-out link has not proved they own the address (ADR-0009).
+      await prisma.invite.update({ where: { id: invite.id }, data: { linkHandedOut: true } });
+    }
     return {
       ...invite,
       emailSent,

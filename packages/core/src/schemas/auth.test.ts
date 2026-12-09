@@ -90,3 +90,35 @@ describe("registration email (US-101)", () => {
     expect(emailSchema.safeParse(`${"a".repeat(200)}@example.com`).success).toBe(false);
   });
 });
+
+describe("registration password or Google sign-up", () => {
+  const withAdmin = (adminFields: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    registerSchema.safeParse({
+      company,
+      admin: { name: "John Mutebi", email: "mutebijohn@gmail.com", ...adminFields },
+      ...extra,
+    });
+  const passwordMessages = (result: ReturnType<typeof withAdmin>) =>
+    (result.error?.issues ?? [])
+      .filter((i) => i.path.join(".") === "admin.password")
+      .map((i) => i.message);
+
+  test("a Google sign-up needs no password", () => {
+    expect(withAdmin({}, { googleIdToken: "eyJ.e30.sig" }).success).toBe(true);
+  });
+
+  test("without Google a password is required, in words", () => {
+    expect(passwordMessages(withAdmin({}))).toEqual(["Choose a password, or sign up with Google"]);
+  });
+
+  test("an empty password field still gets the length message, not the missing one", () => {
+    // The form's password input starts as "", so this is what a blank submit sends.
+    const messages = passwordMessages(withAdmin({ password: "" }));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatch(/at least 15 characters/);
+  });
+
+  test("an empty Google token does not stand in for a password", () => {
+    expect(withAdmin({}, { googleIdToken: "" }).success).toBe(false);
+  });
+});

@@ -20,10 +20,11 @@ import { zodPipe } from "../../common/pipes/zod.pipe";
 import type { AuthUser } from "../../lib/context";
 import { clientIp } from "../../lib/context";
 import { AuthService } from "./auth.service";
+import { firstFactorOf } from "./first-factor";
 import { PasskeyService } from "./passkey.service";
 
 const loginBodySchema = z.object({
-  email: z.email(),
+  email: z.email().optional(),
   password: z.string().min(1).max(PASSWORD_MAX_LENGTH).optional(),
   otp: z
     .string()
@@ -35,6 +36,8 @@ const loginBodySchema = z.object({
     .optional(),
   // The browser's WebAuthn assertion, as JSON text.
   passkey: z.string().max(16_384).optional(),
+  // A Google Identity Services ID token (a JWT); it carries its own address.
+  googleIdToken: z.string().min(1).max(4096).optional(),
 });
 type LoginBody = z.infer<typeof loginBodySchema>;
 
@@ -75,9 +78,12 @@ export class AuthController {
   @HttpCode(200)
   @Post("login")
   login(@Body(zodPipe(loginBodySchema)) body: LoginBody, @Req() req: FastifyRequest) {
-    if (!body.password && !body.otp) throw unauthorized("Invalid email or password");
+    const factor = firstFactorOf(body);
+    if (!factor) throw unauthorized("Invalid email or password");
     return this.authService.login({
-      ...body,
+      factor,
+      totpCode: body.totpCode,
+      passkey: body.passkey,
       ip: (req.headers["x-client-ip"] as string | undefined) || clientIp(req),
       userAgent:
         (req.headers["x-client-user-agent"] as string | undefined) ||

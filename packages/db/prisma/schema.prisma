@@ -71,6 +71,7 @@ enum CompanyRole {
 enum LoginMethod {
   PASSWORD
   OTP
+  GOOGLE
 }
 
 enum ListingKind {
@@ -401,6 +402,10 @@ model User {
   locale                  String?
   timeZone                String?
   lastLoginAt             DateTime?
+  // When control of the address was proven by a step that also replaced every earlier
+  // credential (invitation, password reset, Google sign-up). Google sign-in requires it:
+  // registration never confirms an address (ADR-0009).
+  emailVerifiedAt         DateTime?
   deactivatedAt           DateTime?
   anonymizedAt            DateTime?
   createdAt               DateTime   @default(now())
@@ -459,16 +464,19 @@ model CompanyUserRole {
 }
 
 model Invite {
-  id          String      @id @default(uuid(7)) @db.Uuid
-  companyId   String      @db.Uuid
-  email       String
-  role        CompanyRole
-  tokenHash   String      @unique
-  invitedById String      @db.Uuid
-  expiresAt   DateTime
-  acceptedAt  DateTime?
-  revokedAt   DateTime?
-  createdAt   DateTime    @default(now())
+  id            String      @id @default(uuid(7)) @db.Uuid
+  companyId     String      @db.Uuid
+  email         String
+  role          CompanyRole
+  tokenHash     String      @unique
+  invitedById   String      @db.Uuid
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  // The link was shown to the inviter (the email failed), so accepting it does not prove
+  // the invitee owns the address (ADR-0009).
+  linkHandedOut Boolean     @default(false)
+  revokedAt     DateTime?
+  createdAt     DateTime    @default(now())
 
   company   Company @relation(fields: [companyId], references: [id])
   invitedBy User    @relation(fields: [invitedById], references: [id])
@@ -478,12 +486,15 @@ model Invite {
 }
 
 model PasswordResetToken {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @db.Uuid
-  tokenHash  String    @unique
-  expiresAt  DateTime
-  consumedAt DateTime?
-  createdAt  DateTime  @default(now())
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @db.Uuid
+  tokenHash     String    @unique
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  // The link was shown to whoever issued it (bulk onboarding), so using it does not prove
+  // the user owns the address (ADR-0009).
+  linkHandedOut Boolean   @default(false)
+  createdAt     DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id])
 

@@ -29,6 +29,14 @@ const CLIENT_SAFE_CODES: Record<string, string> = {
   // Only ever returned after the credentials were right, so it confirms nothing
   // to someone guessing at accounts.
   COMPANY_SUSPENDED: "company_suspended",
+  // Google sign-in: each is about the caller's own Google address (the token
+  // proved they hold it) or about the token itself, never about anyone else's
+  // account.
+  NO_ACCOUNT: "google_no_account",
+  EMAIL_UNCONFIRMED: "google_email_unconfirmed",
+  GOOGLE_NOT_AUTHORITATIVE: "google_not_authoritative",
+  GOOGLE_TOKEN_INVALID: "google_failed",
+  GOOGLE_DISABLED: "google_failed",
 };
 
 /**
@@ -135,6 +143,30 @@ export function createAuthConfig(opts: { apiUrl: string }): NextAuthConfig {
             {
               email,
               otp,
+              ...(totpCode ? { totpCode } : {}),
+              ...(passkey ? { passkey } : {}),
+            },
+            request,
+          );
+        },
+      }),
+      // The ID token from Google Identity Services' button. The API verifies it;
+      // this only forwards it, like the two providers above.
+      Credentials({
+        id: "google",
+        name: "Google",
+        credentials: { idToken: {}, totpCode: {}, passkey: {} },
+        authorize: async (credentials, request) => {
+          const { idToken, totpCode, passkey } = credentials as {
+            idToken?: string;
+            totpCode?: string;
+            passkey?: string;
+          };
+          if (!idToken) return null;
+          return verifyWithApi(
+            opts.apiUrl,
+            {
+              googleIdToken: idToken,
               ...(totpCode ? { totpCode } : {}),
               ...(passkey ? { passkey } : {}),
             },

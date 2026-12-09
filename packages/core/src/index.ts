@@ -7,6 +7,7 @@ export * from "./enums";
 export * from "./files";
 export * from "./forecast";
 export * from "./fx";
+export * from "./google-identity";
 export * from "./pagination";
 export * from "./params";
 export * from "./password-policy";

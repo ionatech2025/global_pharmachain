@@ -37,12 +37,16 @@ export function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
-    "style-src 'self' 'unsafe-inline'",
+    // https://accounts.google.com/gsi/ is what Google documents for its Sign in with Google
+    // button. Every page allows it, not only /login and /register: a client-side move to
+    // them keeps the CSP of the page the visitor first loaded.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://accounts.google.com/gsi/client`,
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     // Signed document/logo URLs live on the object-storage host → https:
     "img-src 'self' blob: data: https:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://accounts.google.com/gsi/",
+    "frame-src https://accounts.google.com/gsi/",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'self'",
