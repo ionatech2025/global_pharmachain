@@ -80,7 +80,7 @@ password**.
 | --- | --- |
 | No Google button | `GOOGLE_CLIENT_ID` is unset in this environment |
 | Google's popup says the origin is not allowed (`origin_mismatch`) | The site's origin is missing from **Authorized JavaScript origins** |
-| A blank popup window | A `Cross-Origin-Opener-Policy` of `same-origin` on `/login` or `/register`. Those two paths must send `same-origin-allow-popups` (`apps/web/next.config.ts`) |
+| A blank popup window | A `Cross-Origin-Opener-Policy` of `same-origin`. Every page must send `same-origin-allow-popups` (`apps/web/next.config.ts`), because a client-side move to `/login` keeps the first page's header |
 | "Google sign-in didn't complete" for everyone | The API's `GOOGLE_CLIENT_ID` differs from the client the button uses, so every token fails the audience check |
 | "Reset your password once before using Google" | The account registered with a password and has never reset it (see "Who can use it") |
 | Google sign-in returns a 500 error | Migration `20261209000000_login_method_google` has not been applied |

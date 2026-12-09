@@ -114,11 +114,17 @@ which names no account.
   audit with no second implementation of any of them.
 * Good: Google sign-in is off until `GOOGLE_CLIENT_ID` is set. With it unset, the
   button does not render and the API answers `GOOGLE_DISABLED`.
-* Neutral: `/login` and `/register` load Google's script. Their CSP allows
-  `https://accounts.google.com/gsi/` for scripts, frames, styles and connections,
-  and their `Cross-Origin-Opener-Policy` is `same-origin-allow-popups`, because
-  Google's popup opens blank under `same-origin` in browsers without FedCM. Every
-  other route keeps its existing policy.
+* Neutral: `/login` and `/register` load Google's script. The CSP allows
+  `https://accounts.google.com/gsi/` for scripts, frames, styles and connections.
+  `Cross-Origin-Opener-Policy` changes from `same-origin` to
+  `same-origin-allow-popups`, because Google's popup opens blank under `same-origin`
+  in browsers without FedCM. Both apply on every page, not only the two forms. A
+  client-side move from the landing page or `/forgot-password` to `/login` keeps the
+  headers of the page the visitor first loaded, so headers scoped to the two forms
+  would break the button for most visitors.
+* Bad: a popup the app opens to another site keeps a handle back to the app. Windows
+  that open the app are still cut off, which is the tabnabbing case the policy was
+  set for. Links that open a new tab get `noopener` from the browser by default.
 * Bad: most existing company admins registered with a password and never reset it.
   Each of them must complete one password reset before Google sign-in works for them.
 * Bad: an admin who registers with Google has no password. Changing the password,
