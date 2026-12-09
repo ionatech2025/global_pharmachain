@@ -15,3 +15,4 @@ review records under `docs/` (e.g. `2026-10-client-review.md`); new ones are rec
 | [0006](ADR-0006-request-log-from-fastify-hooks.md) | The request log is written from Fastify hooks, not a Nest interceptor | Accepted | 2026-11-12 |
 | [0007](ADR-0007-published-aggregates-and-rival-appointees.md) | Price and deal figures only from settled records no single company can isolate, over closed periods; rival bidders cannot be appointed | Accepted | 2026-11-20 |
 | [0008](ADR-0008-bom-line-rfqs-follow-the-material.md) | An open RFQ follows its BOM material across versions; activation never cancels an RFQ | Accepted | 2026-11-25 |
+| [0009](ADR-0009-google-sign-in-through-the-api.md) | Google sign-in goes through the API's login pipeline, and matches accounts only where Google is authoritative | Accepted | 2026-12-09 |
