@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { AuthenticatedUser } from "@pharmachain/auth";
-import { companyAccessBlocked, type RegisterInput } from "@pharmachain/core";
+import { companyAccessBlocked, type LoginMethod, type RegisterInput } from "@pharmachain/core";
 import { prisma } from "@pharmachain/db";
 import { genericEventEmail, otpEmail, passwordResetEmail, welcomeEmail } from "@pharmachain/email";
 import { notificationProviders, notify, whatsappAvailable } from "@pharmachain/notifications";
@@ -17,12 +17,14 @@ import {
 import { env } from "../../env";
 import { generateOtpCode, hashOtp, hashToken, randomToken } from "../../lib/crypto";
 import { defer } from "../../lib/defer";
+import { verifyGoogleIdToken } from "../../lib/google-id-token";
 import { hashPassword, verifyPassword } from "../../lib/password";
 import { isBlockedPassword } from "../../lib/password-blocklist";
 import { isPwnedPassword, pwnedCheckEnabled } from "../../lib/pwned";
 import { isSealed, openSecret, sealSecret } from "../../lib/secret-box";
 import { generateTotpSecret, matchTotp, otpauthUri, verifyTotp } from "../../lib/totp";
 import { sendEmailTo } from "../shared/mailer";
+import type { FirstFactor } from "./first-factor";
 import { INVITE_REJECTION_MESSAGES, inviteRejection } from "./invite-tokens";
 import { issueOtp, verifyOtp } from "./otp";
 import { PasskeyService } from "./passkey.service";
@@ -37,10 +39,14 @@ const RESET_TTL_MS = 60 * 60 * 1000; // 60 minutes (US-206)
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 const LOCKOUT_THRESHOLD = 5;
 
+const LOGIN_METHOD = {
+  password: "PASSWORD",
+  otp: "OTP",
+  google: "GOOGLE",
+} as const satisfies Record<FirstFactor["kind"], LoginMethod>;
+
 export interface LoginInput {
-  email: string;
-  password?: string;
-  otp?: string;
+  factor: FirstFactor;
   totpCode?: string;
   /** JSON text of the WebAuthn assertion a browser produced (a passkey sign-in). */
   passkey?: string;
@@ -211,8 +217,30 @@ export class AuthService {
   }
 
   async login(input: LoginInput): Promise<AuthenticatedUser> {
-    const email = input.email.toLowerCase();
-    const method = input.otp ? "OTP" : "PASSWORD";
+    const { factor } = input;
+    // A Google token names its own address, so it is verified before anything is
+    // looked up by address, the lockout included.
+    let email: string;
+    if (factor.kind === "google") {
+      const google = await verifyGoogleIdToken(factor.idToken);
+      if (!google.ok) {
+        if (google.reason === "disabled") {
+          throw new ApiException(404, "GOOGLE_DISABLED", "Google sign-in is not available");
+        }
+        if (google.reason === "not_authoritative") {
+          throw new ApiException(
+            401,
+            "GOOGLE_NOT_AUTHORITATIVE",
+            "Google cannot confirm that this address is yours. Sign in with your password or an email code.",
+          );
+        }
+        throw new ApiException(401, "GOOGLE_TOKEN_INVALID", "Google sign-in could not be verified");
+      }
+      email = google.email;
+    } else {
+      email = factor.email.toLowerCase();
+    }
+    const method = LOGIN_METHOD[factor.kind];
 
     if ((await this.recentFailureCount(email)) >= LOCKOUT_THRESHOLD) {
       // Not recorded as another failure — the lock expires on its own.
@@ -228,12 +256,22 @@ export class AuthService {
       include: { membership: { select: { company: { select: { verificationStatus: true } } } } },
     });
 
+    // Safe to be specific: Google has just proved the caller owns this address, so the
+    // answer tells them only about themselves, never about a stranger's account.
+    if (factor.kind === "google" && user?.status !== "ACTIVE") {
+      throw new ApiException(401, "NO_ACCOUNT", "No account uses this Google address");
+    }
+
     let success = false;
     if (user && user.status === "ACTIVE") {
-      if (input.password && user.passwordHash) {
-        success = await verifyPassword(input.password, user.passwordHash);
-      } else if (input.otp) {
-        success = await verifyOtp(email, input.otp);
+      if (factor.kind === "password") {
+        success =
+          user.passwordHash !== null && (await verifyPassword(factor.password, user.passwordHash));
+      } else if (factor.kind === "otp") {
+        success = await verifyOtp(email, factor.otp);
+      } else {
+        // The verified Google token is the first factor.
+        success = true;
       }
     }
 
