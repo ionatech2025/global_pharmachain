@@ -13,6 +13,8 @@ const envSchema = z.object({
   // of APP_URL is used. WEBAUTHN_ORIGINS is a comma-separated allow-list of origins.
   WEBAUTHN_RP_ID: z.string().min(1).optional(),
   WEBAUTHN_ORIGINS: z.string().optional(),
+  // The Google OAuth web client ID that ID tokens must be issued to. Unset = Google sign-in off.
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   JOBS_IN_PROCESS: z
     .string()
     .default("true")
