@@ -21,6 +21,7 @@ import { decodeGoogleIdToken, GoogleSignInButton } from "@/components/google-sig
 import { api } from "@/lib/api/browser";
 import { errorMessage } from "@/lib/api/http";
 import { safeCallbackUrl } from "@/lib/callback-url";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { PasskeyCeremonyError, passkeyDomainHelp } from "@/lib/passkey-domain";
 
 /**
@@ -85,13 +86,20 @@ function GoogleNoticeText({ notice }: { notice: GoogleNotice }) {
     );
   }
   if (notice.code === "google_email_unconfirmed") {
+    // Someone may have registered under this address without owning it: a person who never
+    // registered must not reset and adopt that account.
     return (
       <>
-        Before you can use Google with {notice.email}, confirm the account is yours.{" "}
+        Before you can use Google with {notice.email}, confirm the account is yours. If you created
+        it,{" "}
         <Link href="/forgot-password" className="text-primary underline">
-          Reset your password
+          reset your password
         </Link>{" "}
-        once, and Google sign-in works from then on.
+        once, and Google sign-in works from then on. If you never registered, email{" "}
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary underline">
+          {SUPPORT_EMAIL}
+        </a>{" "}
+        instead.
       </>
     );
   }

@@ -18,6 +18,8 @@ export function googleJoinRefusal(
 // tells them only about their own account, never about a stranger's.
 export const GOOGLE_JOIN_MESSAGES: Record<GoogleJoinRefusal, string> = {
   NO_ACCOUNT: "No account uses this Google address",
+  // Someone may have registered under this address without owning it, so a person who never
+  // registered is sent to support rather than told to reset and adopt that account.
   EMAIL_UNCONFIRMED:
-    "Reset your password once to confirm this address is yours, then continue with Google",
+    "If you created this account, reset your password once, then continue with Google. If you never registered, contact support.",
 };

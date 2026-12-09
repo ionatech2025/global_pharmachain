@@ -63,12 +63,19 @@ a password or an email code. A user who has a TOTP code or passkey set up still
 has to give it after Google.
 
 The account must also have proven its address in a way that replaced any earlier
-password: an accepted invitation, a completed password reset, or registration with
-Google. Registration with a password does not count, because registration never
-confirms the address. A company admin who registered with a password is told to
-reset it once with **Forgot password**. After that, Google sign-in works. This stops
-someone who registered under another person's address from keeping a password to
-the account that person then uses.
+password: an invitation accepted from its email, a password reset completed from its
+email, or registration with Google. Registration with a password does not count,
+because registration never confirms the address. Neither does a link someone else
+saw: an invitation link shown to the inviter after its email failed, or a
+bulk-onboarding setup link. A user in either case is told to reset their password
+once with **Forgot password**. After that, Google sign-in works. This stops someone
+who registered under another person's address from keeping a password to the account
+that person then uses.
+
+The message also tells anyone who never registered to contact support instead of
+resetting. If someone reports that, treat the account as squatted: the company and
+its members were set up by somebody else. Do not hand it over by resetting the
+password.
 
 An admin who registers with Google has no password. To change account security
 settings that ask for the current password, they first set one with **Forgot

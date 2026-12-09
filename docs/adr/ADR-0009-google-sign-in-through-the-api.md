@@ -83,16 +83,29 @@ pre-hijacking). So Google sign-in also requires `User.emailVerifiedAt`. It recor
 time control of the address was proven by a step that also replaced every earlier
 credential:
 
-* accepting an invitation (the password is set through the emailed link);
-* completing a password reset (it replaces the password and ends every session);
+* accepting an invitation that was emailed (the password is set through the link);
+* completing a password reset whose link was only emailed (it replaces the password and
+  ends every session);
 * registering with Google (the account starts with no password).
 
-A sign-in with an emailed one-time code does not set it, because it leaves any earlier
-password in place. Google sign-in to an account without `emailVerifiedAt` is refused
-with `EMAIL_UNCONFIRMED`, and the page tells the person to reset their password once.
-The reset removes a squatter's password and sessions, and Google works from then on.
-Migration `20261209000000_login_method_google` backfills the column from consumed reset
-tokens and accepted invitations.
+A link that someone else also saw proves nothing, so `linkHandedOut` marks two of them. An
+invitation is marked when its email failed and the link was shown to the inviter instead.
+A bulk-onboarding setup link is always marked, because the platform admin sees it. Using
+a marked link sets `emailVerifiedAt` to null, since the new password was not set by
+someone proven to own the mailbox. A sign-in with an emailed one-time code does not set
+it either, because it leaves any earlier password in place.
+
+Google sign-in to an account without `emailVerifiedAt` is refused with `EMAIL_UNCONFIRMED`.
+The page tells someone who created the account to reset their password once, and tells
+someone who never registered to contact support instead. A squatter may have set up a
+company, invited a co-admin of their own or enrolled a second factor on the account, so the
+real owner of the address must not simply reset and adopt it. Resetting a squatted account
+was possible before this change too. The message only stops steering people into it.
+
+Migration `20261209000000_login_method_google` marks existing handed-out links (reset
+tokens that lived longer than a day, which only onboarding issues, and invitations whose
+`member.invite` audit row records `emailSent: false`). It then backfills `emailVerifiedAt`
+from the unmarked consumed reset tokens and accepted invitations.
 
 Wiping the password on the first Google sign-in was rejected. It would protect the same
 case, but every admin who registered with a password and tried Google once would find
@@ -146,6 +159,10 @@ which names no account.
 * `apps/api/src/modules/auth/google-join.test.ts` holds the account rule: no account
   or an inactive one is `NO_ACCOUNT`, and an account without `emailVerifiedAt` is
   `EMAIL_UNCONFIRMED`.
+* The migration was run against a local copy of the old schema with one row for each
+  case. A delivered invitation and a one-hour reset (written with a clock three hours off)
+  proved their addresses. An onboarding link and a handed-out invitation were marked and
+  proved nothing. A second run changed no rows.
 * The `GOOGLE` login method and `User.emailVerifiedAt` need migration
   `20261209000000_login_method_google`.
   Apply it before deploying the code that writes it (see

@@ -763,6 +763,8 @@ export class AdminService {
                 userId: user.id,
                 tokenHash: hashToken(token),
                 expiresAt: new Date(Date.now() + SEVEN_DAYS_MS),
+                // The setup link is shown to the platform admin as well.
+                linkHandedOut: true,
               },
             });
             return company;

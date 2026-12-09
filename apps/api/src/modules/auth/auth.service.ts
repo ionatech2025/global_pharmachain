@@ -476,7 +476,12 @@ export class AuthService {
       prisma.user.update({
         where: { id: row.userId },
         // sessionVersion bump invalidates every active session (US-206)
-        data: { passwordHash, sessionVersion: { increment: 1 }, emailVerifiedAt: new Date() },
+        data: {
+          passwordHash,
+          sessionVersion: { increment: 1 },
+          // A password set through a link someone else also saw proves nothing (ADR-0009).
+          emailVerifiedAt: row.linkHandedOut ? null : new Date(),
+        },
       }),
       prisma.passwordResetToken.update({
         where: { id: row.id },
@@ -551,7 +556,12 @@ export class AuthService {
       const user = existing
         ? await tx.user.update({
             where: { id: existing.id },
-            data: { name: args.name, passwordHash, status: "ACTIVE", emailVerifiedAt: new Date() },
+            data: {
+              name: args.name,
+              passwordHash,
+              status: "ACTIVE",
+              emailVerifiedAt: invite.linkHandedOut ? null : new Date(),
+            },
           })
         : await tx.user.create({
             data: {
@@ -559,7 +569,7 @@ export class AuthService {
               name: args.name,
               passwordHash,
               status: "ACTIVE",
-              emailVerifiedAt: new Date(),
+              emailVerifiedAt: invite.linkHandedOut ? null : new Date(),
             },
           });
       await tx.companyUserRole.create({
