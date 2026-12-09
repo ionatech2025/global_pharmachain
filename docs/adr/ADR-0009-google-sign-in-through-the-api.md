@@ -102,10 +102,13 @@ company, invited a co-admin of their own or enrolled a second factor on the acco
 real owner of the address must not simply reset and adopt it. Resetting a squatted account
 was possible before this change too. The message only stops steering people into it.
 
-Migration `20261209000000_login_method_google` marks existing handed-out links (reset
-tokens that lived longer than a day, which only onboarding issues, and invitations whose
-`member.invite` audit row records `emailSent: false`). It then backfills `emailVerifiedAt`
-from the unmarked consumed reset tokens and accepted invitations.
+Migration `20261209000000_login_method_google` marks existing handed-out links. These
+are reset tokens that lived longer than a day, which only onboarding issues, and every
+invitation without a `member.invite` audit row recording a delivered email (failing
+closed). It then backfills `emailVerifiedAt` by the runtime rule: a user's most recent
+consumed reset token or accepted invitation counts only if it was not handed out. A reset
+also marks the user's other pending tokens consumed in the same instant, so events are
+compared to the second and a handed-out one wins a tie.
 
 Wiping the password on the first Google sign-in was rejected. It would protect the same
 case, but every admin who registered with a password and tried Google once would find
@@ -161,8 +164,10 @@ which names no account.
   `EMAIL_UNCONFIRMED`.
 * The migration was run against a local copy of the old schema with one row for each
   case. A delivered invitation and a one-hour reset (written with a clock three hours off)
-  proved their addresses. An onboarding link and a handed-out invitation were marked and
-  proved nothing. A second run changed no rows.
+  proved their addresses. These proved nothing: an onboarding link, a handed-out
+  invitation, an invitation with no audit row, an emailed reset followed by a later
+  handed-out invitation, and an onboarding link whose emailed sibling token was consumed
+  500 ms later. A second run changed no rows.
 * The `GOOGLE` login method and `User.emailVerifiedAt` need migration
   `20261209000000_login_method_google`.
   Apply it before deploying the code that writes it (see
