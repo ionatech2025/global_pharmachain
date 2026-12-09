@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 
 /**
- * POST /auth/login takes exactly one first factor. These cases are all decided before
- * any account is looked up, so they run without a database.
+ * How sign-in and registration bodies reach the service. Every case here is decided
+ * before any account is looked up, so they run without a database.
  */
 
 let app: NestFastifyApplication;
@@ -19,10 +19,11 @@ beforeAll(async () => {
   await app.getHttpAdapter().getInstance().ready();
 });
 
-async function login(payload: Record<string, unknown>) {
-  const res = await app.inject({ method: "POST", url: "/auth/login", payload });
+async function post(url: string, payload: Record<string, unknown>) {
+  const res = await app.inject({ method: "POST", url, payload });
   return { status: res.statusCode, code: res.json().error?.code as string | undefined };
 }
+const login = (payload: Record<string, unknown>) => post("/auth/login", payload);
 
 describe("login body", () => {
   test("a Google token reaches verification, which is off without a client ID", async () => {
@@ -48,5 +49,35 @@ describe("login body", () => {
       status: 401,
       code: "UNAUTHORIZED",
     });
+  });
+});
+
+describe("register body", () => {
+  const company = {
+    name: "Kampala Pharma Ltd",
+    type: "SUPPLIER",
+    country: "Uganda",
+    registrationNumber: "UG-123456",
+    address: "12 Industrial Area, Kampala",
+    contactPhone: "+256700000000",
+  };
+
+  test("a Google sign-up without a password reaches verification", async () => {
+    expect(
+      await post("/auth/register", {
+        company,
+        admin: { name: "John Mutebi", email: "mutebijohn@gmail.com" },
+        googleIdToken: "eyJhbGciOiJSUzI1NiJ9.e30.sig",
+      }),
+    ).toEqual({ status: 404, code: "GOOGLE_DISABLED" });
+  });
+
+  test("without a Google token the password is still required", async () => {
+    expect(
+      await post("/auth/register", {
+        company,
+        admin: { name: "John Mutebi", email: "mutebijohn@gmail.com" },
+      }),
+    ).toEqual({ status: 400, code: "VALIDATION_ERROR" });
   });
 });

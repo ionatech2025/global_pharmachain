@@ -114,7 +114,29 @@ export class AuthService {
   // ─── Registration (US-101) ─────────────────────────────────────────────────
 
   async register(input: RegisterInput): Promise<{ companyId: string }> {
-    const email = input.admin.email.toLowerCase();
+    let email = input.admin.email.toLowerCase();
+    if (input.googleIdToken) {
+      const google = await verifyGoogleIdToken(input.googleIdToken);
+      if (!google.ok) {
+        if (google.reason === "disabled") {
+          throw new ApiException(404, "GOOGLE_DISABLED", "Google sign-up is not available");
+        }
+        if (google.reason === "not_authoritative") {
+          throw new ApiException(
+            400,
+            "GOOGLE_NOT_AUTHORITATIVE",
+            "Google cannot confirm that this address is yours. Register with a password instead.",
+          );
+        }
+        throw new ApiException(
+          400,
+          "GOOGLE_TOKEN_INVALID",
+          "Your Google sign-in has expired or could not be verified. Continue with Google again.",
+        );
+      }
+      // The verified address, whatever the form said.
+      email = google.email;
+    }
     const [existingUser, existingCompany] = await Promise.all([
       prisma.user.findUnique({ where: { email } }),
       prisma.company.findUnique({
@@ -124,7 +146,12 @@ export class AuthService {
     if (existingUser) throw conflict("An account with this email already exists");
     if (existingCompany) throw conflict("A company with this registration number already exists");
 
-    const passwordHash = await this.hashAcceptedPassword(input.admin.password);
+    let passwordHash: string | null = null;
+    if (!input.googleIdToken) {
+      // registerSchema requires a password whenever there is no Google token.
+      if (input.admin.password === undefined) throw badRequest("Choose a password");
+      passwordHash = await this.hashAcceptedPassword(input.admin.password);
+    }
     // One nested create: atomic like the interactive transaction it replaces,
     // but without its BEGIN/COMMIT round trips or a follow-up read for the new
     // user's id — onboarding is the first thing a new client waits on.
